@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
 from evaluate_forecast import prepare, evaluate
 def main():
     rng=np.random.default_rng(42)
@@ -18,6 +19,9 @@ def main():
     axs[1].plot(yt.index,pred,label="Ridge one-step")
     axs[1].plot(yt.index,xt["lag_1"],label="Persistence",alpha=.65)
     axs[1].legend();axs[1].set(ylabel="Illustrative units",title="Same target timestamps and observed histories")
+    for ax, locator in zip(axs,(mdates.DayLocator(interval=2),mdates.HourLocator(interval=12))):
+        ax.xaxis.set_major_locator(locator)
+        ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
     fig.savefig("baseline_example.svg");plt.close(fig)
     print(report["model"],report["persistence"])
 if __name__=="__main__":main()
