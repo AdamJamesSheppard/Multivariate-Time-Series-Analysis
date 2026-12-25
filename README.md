@@ -75,3 +75,9 @@ For a one-step forecast at index $t$ the regressor is $(y_{t-1},\ldots,y_{t-p})$
 ![Synthetic illustration of a chronological split and aligned one-step forecasts](baseline_example.svg)
 
 Regenerate with `python plot_baseline.py`. The figure uses a generated periodic signal with noise; it supplies no Madrid air-quality result. Given the missing original data, replacing the Ridge baseline with a more complex predictor would require a new, independently specified comparison rather than relying on historical notebook scores.
+
+## Mathematical textbook introduction
+
+[Read the mathematical introduction (PDF)](docs/Textbook-Introduction.pdf) · [LaTeX source](docs/Textbook-Introduction.tex).
+
+The companion develops the mathematical foundations, worked examples, figures, implementation changes and limitations.

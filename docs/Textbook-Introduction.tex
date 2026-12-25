@@ -1,0 +1,209 @@
+\documentclass[11pt,a4paper]{article}
+% Standalone source: compile twice with pdflatex.
+% Standard Computer Modern Type 1 maps also work in minimal TeX installations.
+\ifdefined\pdfmapfile
+\pdfmapfile{=cm.map}
+\pdfmapfile{+cmextra.map}
+\pdfmapfile{+latxfont.map}
+\pdfmapfile{+symbols.map}
+\fi
+\usepackage{amsmath,amssymb,amsthm,mathtools,booktabs,tabularx,array}
+\usepackage[a4paper,top=24mm,bottom=25mm,left=25mm,right=25mm,headheight=15pt]{geometry}
+\usepackage{microtype,xcolor,fancyhdr,titlesec,enumitem,tikz,pgfplots}
+\usetikzlibrary{arrows.meta,positioning,calc,patterns,decorations.pathreplacing}
+\pgfplotsset{compat=1.18,every axis/.append style={font=\small,
+  tick label style={font=\footnotesize},label style={font=\small},
+  axis line style={black!60}, grid=major, grid style={black!10},
+  legend style={font=\small,draw=none},width=.86\linewidth,height=5.8cm}}
+\definecolor{ink}{HTML}{172C43}
+\definecolor{teal}{HTML}{137A80}
+\definecolor{ochre}{HTML}{B36C35}
+\definecolor{muted}{HTML}{536273}
+\usepackage[colorlinks=true,linkcolor=teal,citecolor=teal,urlcolor=teal,breaklinks=true]{hyperref}
+\usepackage{url}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5.5pt plus 1pt}
+\setlength{\textfloatsep}{11pt}
+\setlength{\intextsep}{11pt}
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=3pt,topsep=3pt}
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{.75em}{}
+\titleformat{\subsection}{\large\bfseries\color{teal}}{\thesubsection}{.65em}{}
+\titlespacing*{\section}{0pt}{16pt plus 2pt}{6pt}
+\titlespacing*{\subsection}{0pt}{12pt plus 1pt}{4pt}
+\newtheorem{proposition}{Proposition}[section]
+\theoremstyle{definition}
+\newtheorem{example}{Worked example}[section]
+\newtheorem{definition}{Definition}[section]
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\abs}[1]{\left|#1\right|}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\trans}{^{\mathsf T}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\note}[2]{%
+  \par\smallskip\noindent\textcolor{teal}{\rule{\linewidth}{0.8pt}}%
+  \par\textbf{\color{ink}#1.}\ #2\par\noindent\textcolor{teal}{\rule{\linewidth}{0.5pt}}\par\smallskip}
+\raggedbottom
+\emergencystretch=2em
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{muted}\textsc{Mathematical study notes}}
+\fancyhead[R]{\small\color{muted}\shorttitle}
+\fancyfoot[L]{\small\color{muted} Repository companion}
+\fancyfoot[R]{\small\color{muted}\thepage}
+\renewcommand{\headrulewidth}{.35pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\newcommand{\shorttitle}{Time-series forecasting}
+\hypersetup{pdftitle={Forecasting ordered data},pdfauthor={Adam James Sheppard}}
+
+\begin{document}
+\thispagestyle{empty}
+\vspace*{10mm}
+{\color{teal}\rule{\linewidth}{2.2pt}}\par
+\vspace{8mm}
+{\large\textsc{\color{muted} Mathematical study notes}}\par
+\vspace{12mm}
+{\fontsize{31}{37}\selectfont\bfseries\color{ink} Forecasting ordered data\par}
+\vspace{4mm}
+{\Large\color{muted} Stationarity, autoregression, evaluation and the mathematics of leakage\par}
+\vspace{12mm}
+{\large Adam James Sheppard\par}
+{\small Repository companion \quad / \quad December 2026\par}
+\vspace{12mm}
+\begin{center}
+\color{ink}\Large
+\[
+\widehat y_{t\mid t-1}=g(y_{t-1},y_{t-2},\ldots;\widehat\theta).
+\]
+\end{center}
+\vspace{5mm}
+\noindent\textbf{\color{teal}Scope.} Develops time-series prediction from an information-set formulation, derives regularised linear forecasts and explains the chronological correction to the historical Madrid air-quality investigation.
+\vfill
+{\small\color{muted}\textbf{Repository}\par
+\href{https://github.com/AdamJamesSheppard/Multivariate-Time-Series-Analysis}{\texttt{GitHub repository}}\par
+\vspace{2mm}
+This introductory monograph is an educational companion to the code and research record. Analytic examples and previously reported numerical observations are identified separately. No new scientific qualification is implied.}
+\par\vspace{5mm}{\color{teal}\rule{\linewidth}{0.8pt}}
+\clearpage
+\tableofcontents
+\clearpage
+
+\section{A time series is an ordered experiment}
+Let $\{Y_t\}_{t\in\mathbb Z}$ be a stochastic process, with observed realisation $y_1,\ldots,y_T$. A prediction must be defined with respect to the information available at its forecast origin. For a one-step forecast, $\widehat Y_{t\mid t-1}$ is measurable with respect to $\mathcal F_{t-1}$, the sigma-algebra of observations and covariates available by time $t-1$. For an $h$-step forecast the analogous information is $\mathcal F_{t-h}$.
+
+Under squared-error loss, the optimal $\mathcal F_{t-1}$-measurable forecast is $\E[Y_t\mid\mathcal F_{t-1}]$ when $Y_t\in L^2$. Indeed, for any feasible $g$,
+\begin{align}
+ \E[(Y_t-g)^2]&=\E[(Y_t-\mu)^2]+\E[(\mu-g)^2],\\
+ \mu&=\E[Y_t\mid\mathcal F_{t-1}],
+\end{align}
+because the cross term vanishes by the defining property of conditional expectation. This is an exact risk decomposition, not a guarantee for a fitted model from finite data.
+
+\section{Stationarity and dependence}
+Weak stationarity requires a constant mean $\mu$ and covariance $\gamma(h)=\Cov(Y_t,Y_{t+h})$ depending only on lag. It does not require independent observations. The autocorrelation function is $\rho(h)=\gamma(h)/\gamma(0)$ when $\gamma(0)>0$.
+
+An AR(1) model is
+\[
+ Y_t-\mu=\phi(Y_{t-1}-\mu)+\epsilon_t,\quad
+ \E\epsilon_t=0,\quad\Var(\epsilon_t)=\sigma^2.
+\]
+For independent innovations and $\abs{\phi}<1$, the causal stationary solution is
+\[
+ Y_t-\mu=\sum_{j=0}^{\infty}\phi^j\epsilon_{t-j}
+\]
+with convergence in $L^2$, since $\sum_j\phi^{2j}<\infty$. The variance and autocovariance are
+\[
+ \gamma(0)=\frac{\sigma^2}{1-\phi^2},\qquad
+ \gamma(h)=\phi^{|h|}\gamma(0).
+\]
+At $\phi=1$ the stationary argument fails. Testing a unit-root null is not the same as testing for the absence of all trend, seasonality or structural change; the regression specification and lag choices affect interpretation.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={Lag $h$},ylabel={Autocorrelation $\rho(h)$},xmin=0,xmax=12,ymin=-.9,ymax=1.05,legend pos=north east]
+\addplot[teal,mark=*,domain=0:12,samples=13]{.8^x};\addlegendentry{$\phi=0.8$}
+\addplot[ochre,mark=square*] coordinates{(0,1)(1,-.6)(2,.36)(3,-.216)(4,.1296)(5,-.07776)(6,.046656)(7,-.0279936)(8,.01679616)(9,-.010077696)(10,.0060466176)(11,-.0036279706)(12,.002176782)};
+\addlegendentry{$\phi=-0.6$}
+\end{axis}
+\end{tikzpicture}
+\caption{Exact AR(1) autocorrelation under the stated stationary innovation model. Positive and negative feedback produce different signs of temporal dependence.}
+\end{figure}
+
+\section{A regularised autoregressive baseline}
+For one observed series, construct a lag vector
+\[
+ x_t=(y_{t-1},\ldots,y_{t-p})\trans .
+\]
+After fitting centring, scaling and any imputation only on training observations, form a matrix $X$ of eligible training rows. Ridge regression computes
+\[
+ \widehat\beta=\operatorname*{arg\,min}_{\beta}\{\norm{y-X\beta}_2^2+\alpha\norm{\beta}_2^2\}
+\]
+for $\alpha>0$. If the intercept is treated separately, the normal equations for the centred problem give
+\[
+ (X\trans X+\alpha I)\widehat\beta=X\trans y .
+\]
+Because $v\trans(X\trans X+\alpha I)v=\norm{Xv}^2+\alpha\norm v^2>0$ for nonzero $v$, the system has a unique solution. The penalty trades fitting error against coefficient magnitude; it does not automatically select the right number of lags.
+
+A multivariate extension uses lagged vectors $Z_{t-j}\in\R^d$:
+\[
+ Z_t=c+\sum_{j=1}^{p}A_jZ_{t-j}+\epsilon_t.
+\]
+The coefficient count grows as $pd^2$ before intercepts, making regularisation, sample size and contemporaneous availability important. The revised code is deliberately a univariate baseline for CO, not a reproduction of the historic multivariate experiment.
+
+\section{Evaluation and leakage}
+For a chronological boundary $T_{\mathrm{cut}}$, training targets have indices $t<T_{\mathrm{cut}}$ and test targets $t\geq T_{\mathrm{cut}}$. Training preprocessing must not inspect the latter targets. Consider imputing missing values using an overall median $\widetilde m$. If the test distribution shifts, this median contains information about the future; even if the model never directly sees the test targets, the preprocessing function does.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[>=Latex]
+\draw[->,thick] (0,0)--(12.5,0) node[right]{time};
+\fill[teal!25] (0,.25) rectangle (7,1.1);
+\fill[ochre!25] (7,.25) rectangle (12,1.1);
+\node at (3.5,.68){Fit imputer, scaler, model};
+\node at (9.5,.68){Frozen model};
+\draw[dashed,thick] (7,-.4)--(7,1.5) node[above]{Boundary};
+\draw[->,teal,thick] (8.9,-.35)--(10.5,-.35) node[midway,below]{observed history};
+\fill[ochre] (10.5,0)circle(2pt);
+\end{tikzpicture}
+\caption{Chronological holdout. Later test observations may enter later one-step forecasts when they are genuinely observed, but they cannot influence fitted preprocessing.}
+\end{figure}
+A rolling one-step experiment uses observations as they arrive. An autonomous multi-step forecast substitutes earlier predictions for unobserved future lags and is a different problem. Rolling-origin cross-validation repeats the separation at multiple origins, choosing the forecast horizon to match the intended application \cite{hyndman}.
+
+\subsection{The denominator in each score}
+On $n$ aligned eligible targets define residuals $e_i=y_i-\widehat y_i$. Then
+\[
+ \mathrm{MAE}=\frac1n\sum|e_i|,\quad
+ \mathrm{MSE}=\frac1n\sum e_i^2,\quad
+ \mathrm{RMSE}=\sqrt{\mathrm{MSE}}.
+\]
+All predictors must use the same $n$ evaluation rows. RMSE has target units, MSE has squared units. The usual out-of-sample coefficient $R^2=1-\sum e_i^2/\sum(y_i-\bar y)^2$ can be negative; it is undefined for constant targets unless a special convention is declared. None is an unrestricted percentage accuracy.
+
+The persistence comparator is $\widehat y_t=y_{t-1}$. It is substantially informative for autocorrelated data. A model should provide evidence of improvement over this baseline before its added complexity is justified.
+
+\section{The corrected experiment and what remains}
+Historical notebook experiments used distribution information across the eventual split, a custom percentage score labelled as accuracy, and an inconsistent mass-unit conversion narrative. The original Madrid observations are not present in this repository, so the earlier reported performance has not been independently reproduced.
+
+The new \texttt{evaluate\_forecast.py} constructs strictly past CO lags, rejects irregular or duplicate timestamps without declaring a resampling rule, fits median imputation and scaling on the training partition, and scores ridge and persistence on identical eligible test rows. Missing targets are excluded and the exclusions are counted. \texttt{plot\_baseline.py} illustrates the method using a synthetic periodic noisy signal, not Madrid data.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule Synthetic one-step demonstration & MAE & RMSE\\ \midrule
+Ridge & 0.1379 & 0.1678\\
+Persistence & 0.1686 & 0.2024\\ \bottomrule
+\end{tabular}
+\end{center}
+These are the previously reported synthetic scores from the fixed seed. They establish no air-quality performance claim. The prior portfolio update ran nine tests, including data-split invariance, timestamp alignment, standard metric checks and provenance.
+
+\note{Next scientific question}{If the original dataset becomes available, verify station identifiers and physical units, predeclare handling of missingness and the prediction horizon, then compare persistence, seasonal persistence, regularised autoregression and more complex models over multiple rolling origins. Do not infer causality from correlation or a forecasting coefficient alone.}
+
+\begin{thebibliography}{99}
+\bibitem{hyndman} R. J. Hyndman and G. Athanasopoulos. \emph{Forecasting: Principles and Practice}, third edition. OTexts. \url{https://otexts.com/fpp3/tscv.html}.
+\bibitem{sklearn} scikit-learn documentation. \emph{Common pitfalls and recommended practices}, including leakage and pipelines. \url{https://scikit-learn.org/stable/common_pitfalls.html}.
+\end{thebibliography}
+\end{document}
