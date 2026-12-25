@@ -67,3 +67,11 @@ optimal model, real-data improvement, causal interpretation or full replication.
 
 ## Entry-point repairs — 15 October 2026
 The primary notebook now invokes the chronological, train-only preprocessing utility. Unsupported unit conversions and historical scores have been removed. Real-data re-evaluation remains outstanding. Historical versions remain available in Git history.
+
+## Why the evaluation is chronological
+
+For a one-step forecast at index $t$ the regressor is $(y_{t-1},\ldots,y_{t-p})$; the target is $y_t$. Ridge regression estimates the coefficients by minimising squared training residuals plus a penalty on the coefficients. Persistence uses $\hat y_t=y_{t-1}$. Both receive the same eligible test rows. A test observation may be used as an input only for a *later* forecast, as it would already be known at that time.
+
+![Synthetic illustration of a chronological split and aligned one-step forecasts](baseline_example.svg)
+
+Regenerate with `python plot_baseline.py`. The figure uses a generated periodic signal with noise; it supplies no Madrid air-quality result. Given the missing original data, replacing the Ridge baseline with a more complex predictor would require a new, independently specified comparison rather than relying on historical notebook scores.
