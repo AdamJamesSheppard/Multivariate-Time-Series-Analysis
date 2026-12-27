@@ -52,7 +52,7 @@
 \emergencystretch=2em
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small\color{muted}\textsc{Mathematical study notes}}
+\fancyhead[L]{\small\color{muted}\textsc{Applied mathematics}}
 \fancyhead[R]{\small\color{muted}\shorttitle}
 \fancyfoot[L]{\small\color{muted} Repository companion}
 \fancyfoot[R]{\small\color{muted}\thepage}
@@ -62,19 +62,31 @@
 \newcommand{\shorttitle}{Time-series forecasting}
 \hypersetup{pdftitle={Forecasting ordered data},pdfauthor={Adam James Sheppard}}
 
+\setcounter{tocdepth}{1}
+\makeatletter
+\renewcommand*\l@section{\@dottedtocline{1}{0em}{3.25em}}
+\makeatother
+\widowpenalty=8000
+\clubpenalty=8000
+\usepackage{listings}
+\lstset{basicstyle=\footnotesize\ttfamily,breaklines=true,columns=fullflexible,keepspaces=true,frame=leftline,rulecolor=\color{teal}}
+\newcounter{unit}
+\renewcommand{\thesection}{\arabic{unit}.\arabic{section}}
+\renewcommand{\theHsection}{\arabic{unit}.\arabic{section}}
+\newcommand{\unitstart}[1]{\clearpage\stepcounter{unit}\setcounter{section}{0}\phantomsection\addcontentsline{toc}{part}{\arabic{unit}\quad #1}{\color{teal}\large\bfseries Chapter \arabic{unit}\par}{\color{ink}\LARGE\bfseries #1\par}\medskip}
 \begin{document}
 \thispagestyle{empty}
 \vspace*{10mm}
 {\color{teal}\rule{\linewidth}{2.2pt}}\par
 \vspace{8mm}
-{\large\textsc{\color{muted} Mathematical study notes}}\par
+{\large\textsc{\color{muted} Applied mathematics}}\par
 \vspace{12mm}
-{\fontsize{31}{37}\selectfont\bfseries\color{ink} Forecasting ordered data\par}
+{\raggedright\hyphenpenalty=10000\fontsize{31}{37}\selectfont\bfseries\color{ink} Forecasting ordered data\par}
 \vspace{4mm}
 {\Large\color{muted} Stationarity, autoregression, evaluation and the mathematics of leakage\par}
 \vspace{12mm}
 {\large Adam James Sheppard\par}
-{\small Repository companion \quad / \quad December 2026\par}
+{\small Second edition \quad / \quad December 2026\par}
 \vspace{12mm}
 \begin{center}
 \color{ink}\Large
@@ -88,11 +100,12 @@
 {\small\color{muted}\textbf{Repository}\par
 \href{https://github.com/AdamJamesSheppard/Multivariate-Time-Series-Analysis}{\texttt{GitHub repository}}\par
 \vspace{2mm}
-This introductory monograph is an educational companion to the code and research record. Analytic examples and previously reported numerical observations are identified separately. No new scientific qualification is implied.}
+Each chapter links to the implementation it discusses. Worked calculations are distinguished from results obtained with the software. The numerical experiments use the assumptions stated in their respective chapters.}
 \par\vspace{5mm}{\color{teal}\rule{\linewidth}{0.8pt}}
 \clearpage
 \tableofcontents
-\clearpage
+\unitstart{Forecast evaluation}
+\href{https://github.com/AdamJamesSheppard/Multivariate-Time-Series-Analysis}{Implementation and project record on GitHub}
 
 \section{A time series is an ordered experiment}
 Let $\{Y_t\}_{t\in\mathbb Z}$ be a stochastic process, with observed realisation $y_1,\ldots,y_T$. A prediction must be defined with respect to the information available at its forecast origin. For a one-step forecast, $\widehat Y_{t\mid t-1}$ is measurable with respect to $\mathcal F_{t-1}$, the sigma-algebra of observations and covariates available by time $t-1$. For an $h$-step forecast the analogous information is $\mathcal F_{t-h}$.
@@ -202,8 +215,539 @@ These are the previously reported synthetic scores from the fixed seed. They est
 
 \note{Next scientific question}{If the original dataset becomes available, verify station identifiers and physical units, predeclare handling of missingness and the prediction horizon, then compare persistence, seasonal persistence, regularised autoregression and more complex models over multiple rolling origins. Do not infer causality from correlation or a forecasting coefficient alone.}
 
+
+\section{Can a good forecast simply reflect persistence?}
+Assume $Y_{t+1}=\phi Y_t+\epsilon_{t+1}$ with centred independent innovations of variance $v$, $|\phi|<1$ and the causal stationary solution. Conditioning on observations through $t$ gives optimal squared-error prediction $\phi Y_t$. Its risk equals $v$. Persistence uses $Y_t$. Orthogonality gives
+\[
+ R_{\rm pers}=v+(1-\phi)^2\frac{v}{1-\phi^2}=\frac{2v}{1+\phi}.
+\]
+At $\phi=0.98$ persistence costs only about one per cent more in squared error. At $\phi=-0.5$ it costs four times as much.
+\subsection{Changing the horizon}
+Iteration gives conditional mean $\phi^h Y_t$ and error variance $v(1-\phi^{2h})/(1-\phi^2)$. For $h=2$ adjacent errors are $\phi\epsilon_{t+1}+\epsilon_{t+2}$ and $\phi\epsilon_{t+2}+\epsilon_{t+3}$, giving covariance $\phi v$. Treating these errors as independent generally gives the wrong uncertainty.
+\subsection{When rankings reverse}
+Two methods have absolute errors $(0,0,6)$ and $(3,3,3)$. The first wins on mean absolute error, two against three. The second wins on root mean squared error, three against $\sqrt{12}$. Decide what a large miss costs before looking at the ranking.
+
+
+\section{Practical investigation}
+Run these cells from the root of the linked project. The accompanying \href{https://github.com/AdamJamesSheppard/Multivariate-Time-Series-Analysis/blob/main/Tutorial.ipynb}{Jupyter notebook} includes the rendered plot and regression checks.
+
+\subsection{Prediction and initial conditions}
+This is a synthetic hourly signal. At each forecast origin we observe all earlier values. Check the first held-out row against the last training observation.
+
+\begin{lstlisting}
+import sys, subprocess, tempfile
+from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
+import pandas as pd
+from evaluate_forecast import prepare,evaluate
+t=np.arange(240)
+idx=pd.date_range("2020-01-01",periods=len(t),freq="h")
+y=pd.Series(2+np.sin(t/12)+.15*np.random.default_rng(42).normal(size=len(t)),index=idx)
+cut=idx[180]
+a,b,c,d,_=prepare(y,cut,lags=12)
+print(b.index[0],b.iloc[0]["lag_1"],y.iloc[179])
+assert b.iloc[0]["lag_1"]==y.iloc[179]
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+2020-01-08 12:00:00 2.7541392027271394 2.7541392027271394
+\end{lstlisting}
+
+\subsection{Constructing the figure}
+Compare both forecasts on identical timestamps. Persistence predicts the previous observation and provides a baseline for a smooth signal.
+
+\begin{lstlisting}
+fig,ax=plt.subplots(figsize=(8,4),layout="constrained")
+report,model=evaluate(y,cut,lags=12)
+ax.plot(t[180:],d,label="Observed")
+ax.plot(t[180:],model.predict(b),label="Ridge")
+ax.plot(t[180:],b["lag_1"],label="Persistence",alpha=.65)
+ax.set(xlabel="Hour",ylabel="Synthetic value")
+ax.legend(fontsize=8)
+ax.grid(alpha=.2)
+plt.show()
+\end{lstlisting}
+
+\subsection{Checking the result}
+Perturb a future observation by a large amount. Which prediction can change first?
+
+\begin{lstlisting}
+changed=y.copy()
+changed.iloc[190]+=10
+_,b2,_,_,_=prepare(changed,cut,lags=12)
+np.testing.assert_allclose(b.iloc[:11],b2.iloc[:11])
+print("First changed feature row",b.index[(b!=b2).any(axis=1)][0])
+print(report["model"],report["persistence"])
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+First changed feature row 2020-01-08 23:00:00
+{'mae': 0.13786570253246969, 'mse': 0.02816490209835394, 'rmse': 0.1678240212197108, 'r2': 0.925747838869004} {'mae': 0.168646551637334, 'mse': 0.040975280172587454, 'rmse': 0.202423516846703, 'r2': 0.8919753707952536}
+\end{lstlisting}
+
+Hour 190 supplies the first lag for hour 191. A prediction issued at hour 180 for the whole horizon would require a different evaluation because those observations are still unknown.
+\unitstart{Learning the Lorenz flow}
+\href{https://github.com/AdamJamesSheppard/Echo-State-Networks-Nonlinear-Vector-Autoregression-and-Data-Assimilation-for-Chaotic-Systems}{Implementation and project record on GitHub}
+
+\section{From a differential equation to a prediction problem}
+Consider $\dot u=f(u)$ with $u\in\R^d$. Provided solutions exist and are unique over a time step $h$, the flow map $\Phi_h$ sends $u(t)$ to $u(t+h)$. The semigroup property $\Phi_{s+h}=\Phi_s\circ\Phi_h$ follows from uniqueness for autonomous equations. A numerical solver approximates this map using knowledge of $f$; a data-driven method estimates a map from pairs of successive observations. For the Lorenz equations the polynomial vector field gives a natural opportunity to compare linear and nonlinear features against an accurately integrated trajectory.
+
+The distinction between observations and states matters. If $y_n=Hu_n+\varepsilon_n$ with a non-injective $H$, then $y_n$ alone need not determine $u_{n+1}$. Delay coordinates can provide information about the unobserved components, but reconstructibility needs assumptions about the dynamics and observation map. The current baseline has access to the full reference state and predicts the next state from an observed history.
+
+\section{Ridge regression and nonlinear autoregression}
+Let $v_n=(u_n\trans,u_{n-1}\trans)\trans\in\R^{2d}$. For degree two nonlinear vector autoregression (NVAR), define $\phi(v)=(1,v_1,\ldots,v_m,v_1^2,v_1v_2,\ldots,v_m^2)\trans$, with $m=2d$, using each unordered pair once. The feature dimension is
+\[
+ 1+m+\frac{m(m+1)}2.
+\]
+For $d=3$ this is $28$. Linear autoregression retains only the constant and first-degree entries. NVAR is closely connected to next-generation reservoir computing \cite{gauthier}.
+
+Arrange the feature columns into $X\in\R^{q\times N}$ and targets into $Y\in\R^{d\times N}$. The ridge objective is
+\[
+ J(W)=\norm{Y-WX}_F^2+\lambda\norm W_F^2,\quad\lambda>0.
+\]
+Differentiation yields $W(XX\trans+\lambda I)=YX\trans$. The matrix $XX\trans+\lambda I$ is positive definite, as $a\trans(XX\trans+\lambda I)a=\norm{X\trans a}^2+\lambda\norm a^2>0$ for nonzero $a$. Hence there is a unique global minimiser, evaluated using a linear solve rather than an explicit inverse. An unpenalised intercept can be treated separately.
+
+\begin{example}
+For the scalar autonomous equation $\dot x=x-x^2$, a first-order expansion gives $x(t+h)=x+h(x-x^2)+O(h^2)$ for bounded smooth solutions. A model with features $(1,x,x^2)$ can represent the entire first-order approximation. A linear fit cannot generally represent the quadratic term. This explains why including products can be beneficial when the underlying vector field is polynomial, but does not imply exact representation of a finite-time nonlinear flow.
+\end{example}
+
+\section{Echo state networks}
+An echo state network uses a fixed recurrent transformation of the input before training a linear readout. With $r_n\in\R^q$ and leak $0<\alpha\le1$, a common recurrence is
+\[
+r_{n+1}=(1-\alpha)r_n+\alpha\tanh(Ar_n+Bu_n+b).
+\]
+The readout is fitted using ridge regression on reservoir states and optional direct inputs. If $\norm A_2<1$, two reservoir states driven by the same inputs satisfy
+\[
+\norm{r_{n+1}-r'_{n+1}}
+\le(1-\alpha+\alpha\norm A_2)\norm{r_n-r'_n}.
+\]
+This follows from the componentwise Lipschitz property of $\tanh$ and the triangle inequality. It is a sufficient condition for forgetting the initial reservoir state. A spectral radius below one alone does not prove that bound for an arbitrary nonnormal matrix. Washout reduces the initial-state transient empirically.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[>=Latex,node distance=13mm,
+ b/.style={draw=ink,rounded corners,fill=teal!6,minimum height=10mm,align=center,font=\small}]
+\node[b] (u) {Observed history\\$u_n,u_{n-1},\ldots$};
+\node[b,right=of u,yshift=10mm] (n) {Polynomial\\features};
+\node[b,right=of u,yshift=-10mm] (r) {Fixed recurrent\\reservoir};
+\node[b,right=25mm of u,xshift=37mm] (w) {Ridge readout\\$\widehat u_{n+1}$};
+\draw[->,thick,teal] (u)--(n); \draw[->,thick,teal] (u)--(r);
+\draw[->,thick,teal] (n)--(w); \draw[->,thick,teal] (r)--(w);
+\end{tikzpicture}
+\caption{Two different transformations of the observed history, followed by a fitted linear mapping. The diagram represents alternative models.}
+\end{figure}
+
+\section{What the numerical comparison establishes}
+The maintained script \path{forecast_baselines.py} generates a reference Lorenz trajectory using DOP853, splits the series chronologically, and estimates scaling quantities on the training segment. Two lags are used in autoregression; the ESN configuration includes a washout and fixed random seed. The prediction horizon is one sample. The following numbers are the recorded results from the earlier baseline update, rather than a new experiment for this chapter.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ymode=log,ybar,bar width=18pt,ymin=0.0001,ymax=1,
+ylabel={One-step RMSE},symbolic x coords={Persistence,Linear,NVAR,ESN},
+xtick=data,enlarge x limits=.21,log origin=infty]
+\addplot[fill=teal!75,draw=ink] coordinates {(Persistence,.6651189) (Linear,.05857537) (NVAR,.00015519618) (ESN,.00498628966)};
+\end{axis}
+\end{tikzpicture}
+\caption{Previously reported error from the fixed Lorenz benchmark. The vertical axis is logarithmic.}
+\end{figure}
+
+
+\section{Why one-step evaluation and long rollouts differ}
+Let $\widehat\Phi$ approximate $\Phi$ and suppose $\Phi$ is Lipschitz on a region containing the relevant states with constant $L$. If $\norm{\widehat\Phi(v)-\Phi(v)}\le\epsilon$, autonomous errors have a bound
+\[
+e_{n+1}\le L e_n+\epsilon,\qquad
+e_n\le L^n e_0+\epsilon\sum_{k=0}^{n-1}L^k.
+\]
+In one-step forecasts the input is the next observed history, so this autonomous error recursion is repeatedly reset. A small one-step RMSE therefore gives no automatic assurance about the duration for which a learned autonomous trajectory remains close to a chaotic reference. Valid evaluation of the latter would also consider the invariant distribution, finite-time predictability and statistical properties over separate initial conditions.
+
+\section{Assimilation as inference}
+Where measurements are incomplete, use a forecast distribution $p(u_n\mid y_{1:n-1})$. Bayes' formula gives $p(u_n\mid y_{1:n})\propto p(y_n\mid u_n)p(u_n\mid y_{1:n-1})$. This inference problem requires a noise model and an observation operator; a predictor can supply a forecast model but does not perform the assimilation by itself.
+
+\section{Repository record and corrections}
+The maintained baseline script provides a reproducible chronological comparison against persistence and linear autoregression, including training-only scaling and correctly aligned targets. Two targeted tests were reported passing in the prior update. The historical notebook includes older predictor--corrector and alignment issues; it remains as an archive and its reported results should not be treated as equivalent to those from the maintained script. The chapter adds the mathematical interpretation of the models, an error comparison and the conditions limiting the conclusion. No new training, autonomous validation or assimilation experiment was undertaken for the chapter.
+
+
+\section{Why does a quadratic model fit so well?}
+Fix $z$ and consider $(x,y)=(1,1),(1,-1),(-1,1),(-1,-1)$. The alternating sum $g(1,1)-g(1,-1)-g(-1,1)+g(-1,-1)$ vanishes for every affine function. For $g=xy$ it equals four. Hence an affine model cannot represent the vertical derivative everywhere.
+\subsection{The first omitted term}
+Along a smooth trajectory,
+\[
+ z(t+h)=z+h(xy-\beta z)+\tfrac12h^2[\sigma(y-x)y+x(x(\rho-z)-y)-\beta(xy-\beta z)]+O(h^3).
+\]
+The bracket contains $-x^2z$. Quadratic regression in the current state generally misses this cubic contribution. Lagged features can still carry extra information because earlier states are nonlinear functions of the present state along an invertible flow.
+\subsection{Worked dimension check}
+Three components and two delays give six coordinates. Their six squares and fifteen distinct cross-products give 21 extra features. The script creates 27 columns and handles the intercept through centring. Adding a column of ones to a centred design produces a zero column. Standardisation then requires a rule for zero scale.
+
+
+\section{Practical investigation}
+Run these cells from the root of the linked project. The accompanying \href{https://github.com/AdamJamesSheppard/Echo-State-Networks-Nonlinear-Vector-Autoregression-and-Data-Assimilation-for-Chaotic-Systems/blob/main/Tutorial.ipynb}{Jupyter notebook} includes the rendered plot and regression checks.
+
+\subsection{Prediction and initial conditions}
+A delay vector should contain only observations available when the forecast is issued. Trace the first target using a sequence whose entries are their own time indices.
+
+\begin{lstlisting}
+import sys, subprocess, tempfile
+from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
+from forecast_baselines import trajectory,lagged,evaluate,polynomial
+X,Y,k=lagged(np.arange(18).reshape(6,3))
+print(X[0],Y[0],k[0])
+assert X[0].max()<Y[0].min()
+print("Quadratic features before intercept",polynomial(X).shape[1])
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+[3 4 5 0 1 2] [6 7 8] 2
+Quadratic features before intercept 27
+\end{lstlisting}
+
+\subsection{Constructing the figure}
+Use one reference trajectory and compare the Euclidean error at each target time. An isolated peak may dominate the average squared error.
+
+\begin{lstlisting}
+fig,ax=plt.subplots(figsize=(8,4),layout="constrained")
+t,u=trajectory()
+k,y,pred=evaluate(u)
+for name,a in pred.items():
+    ax.semilogy(t[k],np.linalg.norm(a-y,axis=1),label=name,alpha=.8)
+ax.set(xlabel="Target time",ylabel="State error")
+ax.legend(fontsize=8)
+ax.grid(alpha=.2)
+plt.show()
+\end{lstlisting}
+
+\subsection{Checking the result}
+Move the split. Each change alters both the amount of training data and which states appear in the test interval.
+
+\begin{lstlisting}
+for split in [2000,2400,2800]:
+    k,y,p=evaluate(u,split=split)
+    assert k.min()>=split
+    print(split,{name:float(np.sqrt(np.mean((a-y)**2))) for name,a in p.items()})
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+2000 {'Persistence': 0.6591619487591708, 'Linear': 0.05928639658700122, 'Quadratic NVAR': 0.0001895725998063469, 'ESN': 0.006790348393638151}
+2400 {'Persistence': 0.6663849841110641, 'Linear': 0.05945296915790211, 'Quadratic NVAR': 0.00016106768200319123, 'ESN': 0.005234994351287088}
+2800 {'Persistence': 0.6651189016070267, 'Linear': 0.05857537316387142, 'Quadratic NVAR': 0.00015519617872127272, 'ESN': 0.004986289659691298}
+\end{lstlisting}
+
+Use the same last 500 targets for every split by slicing each prediction and target array. This controls the evaluation interval. All these comparisons still supply observed histories at each step.
+\subsection{Solution with a common evaluation interval}
+For each fit, retain the predictions at target indices 3501 through 4000 inclusive. Each comparison now uses exactly 500 targets and three coordinates per target. The following calculation was run with the project script for this edition.
+\begin{lstlisting}
+for split in (2000, 2400, 2800):
+    k, y, predictions = evaluate(u, split=split)
+    assert np.array_equal(k[-500:], np.arange(3501, 4001))
+    for name, a in predictions.items():
+        residual = a[-500:] - y[-500:]
+        print(split, name, np.sqrt(np.mean(residual**2)))
+\end{lstlisting}
+\begin{center}
+\begin{tabular}{rrrrr}
+\toprule Split & Persistence & Linear & Quadratic & ESN\\\midrule
+2000 & 0.615240 & 0.049123 & 0.00011590 & 0.004360\\
+2400 & 0.615240 & 0.049224 & 0.00013211 & 0.004547\\
+2800 & 0.615240 & 0.049242 & 0.00012691 & 0.004558\\\bottomrule
+\end{tabular}
+\end{center}
+Persistence gives the same error in all three rows because the observed preceding states are identical. In the previous calculation its score changed as the split moved. That change came entirely from the choice of test observations. This provides a useful check on the alignment of the experiment.
+
+The quadratic predictor has its lowest error here at the earliest split. Extending the training segment changes the empirical distribution of states as well as the number of examples. The fitted coefficients and the scaling of the penalty can both change. The three rows share a trajectory and evaluation window, so they cannot be treated as three independent replicates.
+
+\textbf{A question for further investigation.} Would selecting the best split from this table give an unbiased final score? Selection uses information from these 500 targets. Reserve another trajectory or an untouched later interval for the final comparison if this table guides model selection.
+
+\unitstart{Reservoir memory}
+\href{https://github.com/AdamJamesSheppard/EchoStateNetwork}{Implementation and project record on GitHub}
+
+\section{A dynamical system with memory}
+A feedforward model gives an output from a single input vector. A recurrent model introduces a state variable whose evolution depends on previous states and current inputs. In a reservoir network the internal weights are usually fixed, while the output map is learnt from examples. This is convenient where the task requires memory of a time series rather than a static input--output relation.
+
+Write $r_n\in\R^q$, $u_n\in\R^d$ and $z_n\in\R^p$. One leaky formulation is
+\[
+r_{n+1}=(1-\alpha)r_n+\alpha\tanh(Ar_n+Bu_n+b),
+\quad \widehat z_{n+1}=W\begin{pmatrix}1\\u_n\\r_{n+1}\end{pmatrix}.
+\]
+Here $A$ couples reservoir units, $B$ injects observations and $\alpha$ determines the rate at which internal state is replaced. The formula describes a standard model family; implementations vary in the exact readout features, indexing, biases and leak convention.
+
+\section{Memory, contraction and washout}
+Suppose two reservoir states are supplied with identical subsequent inputs. Since the derivative of $\tanh$ has magnitude at most one, the componentwise activation is 1-Lipschitz in Euclidean norm. We obtain
+\[
+\norm{r_{n+1}-s_{n+1}}\le
+(1-\alpha+\alpha\norm A_2)\norm{r_n-s_n}.
+\]
+When $\norm A_2<1$, the initial-state difference decays geometrically. This is a sufficient condition for the echo-state property, under bounded input histories and the stated recurrence. A stable-looking simulation does not establish that property, and normalising spectral radius is a heuristic unless further conditions justify it.
+
+The scalar linear reservoir $r_{n+1}=a r_n+u_n$, $|a|<1$, gives a transparent calculation:
+\[
+r_n=a^nr_0+\sum_{j=0}^{n-1}a^j u_{n-1-j}.
+\]
+The coefficient $a^j$ describes memory of the input $j$ steps in the past. Long memory is associated with slow decay, which may be undesirable when the signal changes quickly.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={Lag $j$},ylabel={Memory coefficient $a^j$},xmin=0,xmax=20,ymin=0,ymax=1.05,legend pos=north east]
+\addplot[teal,thick,domain=0:20,samples=80]{.5^x};\addlegendentry{$a=0.5$}
+\addplot[ochre,thick,domain=0:20,samples=80]{.9^x};\addlegendentry{$a=0.9$}
+\end{axis}
+\end{tikzpicture}
+\caption{Analytic memory decay in a scalar linear reservoir. A nonlinear reservoir can behave differently.}
+\end{figure}
+
+\section{The learning problem}
+Let $X$ contain the collected reservoir feature columns after an initial washout and $Y$ contain target columns. The least-squares readout solves
+\[
+\min_W \norm{WX-Y}_F^2+\lambda\norm W_F^2.
+\]
+For positive $\lambda$, the unique solution satisfies $W(XX\trans+\lambda I)=YX\trans$. Solving the linear system is normally more reliable than explicitly inverting the Gram matrix. A large reservoir is not necessarily advantageous: the feature matrix can become ill-conditioned, and a fixed amount of training data may constrain the effective dimension.
+
+\begin{example}
+For one feature with observations $X=(1,2)$ and targets $Y=(2,3)$, the ridge coefficient is
+\[
+ w=\frac{1\cdot2+2\cdot3}{1^2+2^2+\lambda}=\frac8{5+\lambda}.
+\]
+At $\lambda=1$ the coefficient equals $4/3$. The penalty shrinks the coefficient and changes the prediction for a new input of value 3 to 4.
+\end{example}
+
+\section{Delayed dynamics as a benchmark}
+The commonly used Mackey--Glass model is a delay differential equation \cite{mackey}:
+\[
+\dot x(t)=\frac{\beta x(t-\tau)}{1+x(t-\tau)^m}-\gamma x(t).
+\]
+An initial scalar alone is insufficient to solve the equation: a history on $[-\tau,0]$ is needed. The delayed feedback can yield complex oscillatory dynamics. A reservoir approximating samples needs memory over a suitable time range, and benchmark results depend on the chosen history, delay, sampling interval, parameters and forecast horizon.
+
+The historic implementation also contains a recursive nonlinear sequence example. It should be described according to the recurrence actually enacted by the code rather than assuming it is a particular standard NARMA benchmark. Different recurrences, sequence lengths and normalisations can materially change error scores.
+
+
+\section{Reading the C++ repository}
+The legacy implementation contains \path{ESN/ESN.cpp}, example drivers and Mackey--Glass data loading. The earlier maintenance changed hard-coded paths into portable inputs and added explicit handling for incomplete or non-finite data. Those changes address reproducibility and error handling while retaining the historical algorithm. The C++ numerical build was not verified because the required Eigen dependency was unavailable in the testing environment. Consequently this chapter presents mathematical foundations and the structure of the implementation; it does not claim a new measured ESN benchmark.
+
+The original source contains third-party attribution. It is retained; this educational companion does not claim authorship of the original implementation or supersede its licence.
+\section{Exercises for a reliable experiment}
+\begin{enumerate}
+\item Derive the ridge equations for an unpenalised intercept by centring the feature and target columns.
+\item Show why choosing $a=1$ in the scalar recurrence removes decay of differences due to initial state.
+\item Compare chronological one-step and autonomous forecast error on the same held-out history, with separate training scales. State the sampling interval and exact delayed equation.
+\end{enumerate}
+
+
+\section{How much memory does a reservoir retain?}
+Let the inputs be independent and centred with variance one. For $|a|<1$ the stationary solution $r_n=\sum_{j\ge0}a^ju_{n-1-j}$ exists in mean square since the squared coefficients are summable. Its variance is $1/(1-a^2)$ and its covariance with the input at lag $j$ is $a^j$. The best linear reconstruction coefficient is $(1-a^2)a^j$. The explained fraction is
+\[
+ M_j=(1-a^2)a^{2j},\qquad \sum_{j=0}^\infty M_j=1.
+\]
+Increasing $a$ towards one spreads information across more lags. At $a=0.9$ the latest input has explained fraction $0.19$. At zero it is recovered exactly, with all earlier information lost.
+\subsection{Transient amplification}
+Take $A=\left(\begin{smallmatrix}1/2&10\\0&1/2\end{smallmatrix}\right)$. Both eigenvalues are $1/2$. Acting on the second unit vector gives $(10,1/2)$. Writing $A=I/2+N$, $N^2=0$, the binomial theorem gives $A^k=2^{-k}I+k2^{1-k}N$. The transient eventually decays.
+\subsection{Worked washout calculation}
+If the recurrence contracts by at most $0.95$ and the initial distance is at most two, ensuring $2(0.95)^k\le10^{-3}$ requires $k\ge149$. The logarithm in the denominator is negative, reversing the inequality. This guarantee requires a proven contraction bound.
+
+\unitstart{Bayesian data fusion}
+\href{https://github.com/AdamJamesSheppard/Data-Fusion}{Implementation and project record on GitHub}
+
+\section{What is being fused?}
+Suppose there is an unknown state $z\in\R^d$ and observations $y_i\in\R^{m_i}$ from several sensors. The fundamental distinction is between uncertainty about the state and uncertainty in an observation conditional on that state. Sensor noise need not have the same distribution as the posterior.
+
+In the simple identity-observation model used in \texttt{gaussian\_fusion.py}, $y_i=z+\varepsilon_i$, with independent Gaussian errors
+\[
+ \varepsilon_i\sim\mathcal N(0,R_i),\qquad R_i=R_i\trans\succ0.
+\]
+Conditional independence gives the product likelihood. It must be justified rather than inferred merely because sensors have different names. Bayes' formula is
+\[
+ p(z\mid y)=\frac{p(z)p(y\mid z)}{\int p(v)p(y\mid v)\dd v}.
+\]
+If a flat improper prior is used, the posterior can nonetheless be proper when the combined likelihood is integrable. In the identity-observation Gaussian case at least one positive-definite covariance suffices.
+
+\section{Precision weighting from first principles}
+Let an optional prior be $\mathcal N(m_0,P_0)$ with $P_0\succ0$. Dropping terms independent of $z$, the negative twice log posterior is
+\begin{align*}
+ \sum_i(y_i-z)\trans R_i^{-1}(y_i-z)
+ +(z-m_0)\trans P_0^{-1}(z-m_0)
+ &=z\trans Jz-2z\trans h+C,\\
+ J&=P_0^{-1}+\sum_iR_i^{-1},\\
+ h&=P_0^{-1}m_0+\sum_i R_i^{-1}y_i .
+\end{align*}
+Complete the square:
+\[
+ z\trans Jz-2z\trans h=(z-J^{-1}h)\trans J(z-J^{-1}h)-h\trans J^{-1}h.
+\]
+Since $J$ is positive definite,
+\[
+ m=J^{-1}h,\qquad P=J^{-1}.
+\]
+This is an exact distributional result under the stated assumptions. Without a proper prior, remove its two information contributions. An inverse appearing in a derivation does not require its explicit formation in a computer program: solve the corresponding systems.
+
+\begin{example}[Two scalar sensors]
+Let $y_1=0$, $y_2=2$, $r_1=1$, $r_2=9$. With a flat prior, $J=10/9$, $h=2/9$, and
+\[
+ m=0.2,\qquad P=0.9.
+\]
+The more precise sensor carries weight $0.9$. With equal variances, the fused mean is their midpoint and its variance is half the single-sensor variance. Counting a sensor twice falsely inflates precision; it creates a stronger likelihood without a new independent measurement.
+\end{example}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[xlabel={State $z$},ylabel={Density},domain=-5:7,samples=100,legend pos=north east]
+\addplot[teal,thick]{exp(-x^2/2)/sqrt(2*pi)};\addlegendentry{$\mathcal N(0,1)$}
+\addplot[ochre,thick]{exp(-(x-2)^2/18)/sqrt(18*pi)};\addlegendentry{$\mathcal N(2,9)$}
+\addplot[black,thick,dashed]{exp(-(x-.2)^2/1.8)/sqrt(1.8*pi)};\addlegendentry{Posterior}
+\end{axis}
+\end{tikzpicture}
+\caption{Analytical Gaussian example. The posterior combines two likelihoods and a flat prior, rather than averaging their densities.}
+\end{figure}
+
+\subsection{General observation operators and dependence}
+With $y_i=H_i z+\varepsilon_i$, the terms become
+\[
+ J=P_0^{-1}+\sum_i H_i\trans R_i^{-1}H_i,\qquad
+ h=P_0^{-1}m_0+\sum_i H_i\trans R_i^{-1}y_i.
+\]
+A proper prior ensures $J\succ0$ even if some directions are unobserved. With a flat prior, the stacked observation operator must have full column rank for a proper Gaussian posterior. If errors are correlated, stack the $y_i$ and use the full block covariance $R$; cross-covariances cannot simply be neglected. This generalisation is outside the identity-observation utility's declared interface.
+
+\section{Filtering: the state changes with time}
+The probability model becomes
+\[
+ x_k=F_kx_{k-1}+w_k,\qquad y_k=H_kx_k+v_k,
+\]
+where $w_k\sim\mathcal N(0,Q_k)$ and $v_k\sim\mathcal N(0,R_k)$ are mutually independent and independent of the preceding state. Suppose $x_{k-1}\mid y_{1:k-1}\sim\mathcal N(m_{k-1},P_{k-1})$. The forecast has mean and covariance
+\[
+ m_k^-=F_km_{k-1},\qquad P_k^-=F_kP_{k-1}F_k\trans+Q_k.
+\]
+The innovation is $y_k-H_km_k^-$. Its covariance is $S_k=H_kP_k^-H_k\trans+R_k$. The cross covariance between the forecast state and innovation is $P_k^-H_k\trans$. Conditioning the joint Gaussian gives the Kalman update \cite{kalman,ss}:
+\begin{align}
+ K_k&=P_k^-H_k\trans S_k^{-1},\\
+ m_k&=m_k^-+K_k(y_k-H_km_k^-),\\
+ P_k&=(I-K_kH_k)P_k^-(I-K_kH_k)\trans+K_kR_kK_k\trans.
+\end{align}
+The final expression is the Joseph form. Both terms are positive semidefinite if the forecast and observation covariances are so. It is therefore a useful numerical formulation, though floating-point symmetry and conditioning still require attention.
+
+\section{Nonlinear dynamics and the extended Kalman filter}
+Let $x_k=M_h(x_{k-1})+w_k$, where $M_h$ is a numerical transition. The extended Kalman filter uses the local approximation
+\[
+ M_h(x)\approx M_h(m)+J_h(x-m),\quad J_h=DM_h(m).
+\]
+The covariance forecast is approximated by $J_hPJ_h\trans+Q$. For the Lorenz-96 simulation in the repository, the vector field is
+\[
+ \dot x_i=(x_{i+1}-x_{i-2})x_{i-1}-x_i+F
+\]
+with cyclic indices. The transition is RK4. Differentiating the transition itself by centred differences gives
+\[
+ (J_h)_{\cdot j}\approx
+ \frac{M_h(m+\delta_j e_j)-M_h(m-\delta_j e_j)}{2\delta_j}.
+\]
+The truncation error is locally second order for smooth transitions, but shrinking $\delta_j$ indefinitely increases cancellation error. Using the identity as the transition Jacobian would neglect the nonlinear dynamics.
+
+\begin{center}
+\begin{tikzpicture}[>=Latex,node distance=9mm,b/.style={draw=teal,rounded corners,align=center,fill=teal!5,text width=35mm,minimum height=13mm}]
+\node[b](a){Previous posterior\\$(m,P)$};
+\node[b,right=of a](b){Forecast via $M_h$\\$(m^-,P^-)$};
+\node[b,right=of b](c){Observe and\\condition};
+\draw[->,thick](a)--(b);\draw[->,thick](b)--(c);
+\draw[->,thick](c.south)--++(0,-.7)-| (a.south);
+\node[above=2mm of c,align=center]{$y_k,R$};
+\end{tikzpicture}
+\end{center}
+The EKF is a local Gaussian approximation. Even if the observation noise is Gaussian, nonlinear dynamics can generate a multimodal or non-Gaussian forecast. This distinction explains why a full-density Bayesian method can be scientifically different from Gaussian fusion.
+
+
+\section{The code changes and their interpretation}
+The corrected fusion utility counts each sensor once, validates positive-definite covariances, and handles an explicitly optional prior. The Lorenz-96 filter advances the nonlinear transition, uses its numerical Jacobian and reports measurement and estimate errors separately. The portfolio review also scaled scalar sensor precisions by the smallest standard deviation to avoid unnecessarily large reciprocals; the final variance must still be representable in floating point.
+
+\texttt{plot\_fusion.py} regenerates the Gaussian example and a seeded synthetic filter comparison. The example uses independently generated sensor noise and a chosen model-error covariance. Thirteen earlier unit tests passed for the fusion and filter code, including permutation invariance, analytic posterior checks, Joseph covariance, invalid noise and repeatability.
+
+\subsection{Questions for deeper investigation}
+Derive the posterior variance for two scalar sensors with correlation coefficient $c$ by inverting their $2\times2$ covariance. Compare the resulting information with the independence assumption. Then take a two-mode prior and a Gaussian likelihood and show explicitly that the posterior need not be Gaussian. These exercises expose the assumptions that the simple method requires.
+
+\note{Limitation}{The synthetic example is a software and educational demonstration. It supplies neither a calibrated noise model for real sensors nor a general claim that the EKF is superior to full-density filtering.}
+
+
+\section{When two instruments share an error}
+For variances $a,b$ and covariance $s$ take an unbiased linear estimate $wY_1+(1-w)Y_2$. Its variance is
+\[
+ V(w)=b+2(s-b)w+(a+b-2s)w^2.
+\]
+The quadratic coefficient is the variance of the difference. If positive, completing the square gives
+\[
+ w_*=\frac{b-s}{a+b-2s},\qquad V(w_*)=\frac{ab-s^2}{a+b-2s}.
+\]
+With $a=1,b=4,s=1.5$ the first weight is $1.25$ and the second is $-0.25$. The minimum variance is $0.875$. A negative weight can cancel shared noise. The independent-sensor utility has no input for this covariance.
+\subsection{Does repetition solve the problem?}
+Let $Y_i=x+B+\epsilon_i$ with independent centred errors of variance $v$ and an independent shared offset of variance $\tau^2$. The average has variance $\tau^2+v/n$. Even infinitely many readings leave the offset unresolved.
+\subsection{Worked diagnostic}
+A filter reports innovation variance four. Four innovations are $2,-2,2,-2$. The mean squared standardised innovation is one, exactly the expected marginal scale. Every adjacent standardised product equals $-1$. This suggests checking dependence over a longer run. Four observations alone cannot establish a population pattern.
+
+
+\section{Practical investigation}
+Run these cells from the root of the linked project. The accompanying \href{https://github.com/AdamJamesSheppard/Data-Fusion/blob/main/Tutorial.ipynb}{Jupyter notebook} includes the rendered plot and regression checks.
+
+\subsection{Prediction and initial conditions}
+Two sensors report 0 and 2. Their variances are 1 and 9. Predict the estimate before running this cell. With independent Gaussian errors and a flat prior, minimising $x^2+(x-2)^2/9$ gives $10x=2$.
+
+\begin{lstlisting}
+import sys, subprocess, tempfile
+from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
+from gaussian_fusion import fuse_gaussian_measurements as fuse
+def estimate(v):
+    m,P=fuse([[0.],[2.]],[[[1.]],[[v]]])
+    return m[0],P[0,0]
+print(estimate(9))
+np.testing.assert_allclose(estimate(9),[.2,.9])
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+(np.float64(0.19999999999999998), np.float64(0.8999999999999999))
+\end{lstlisting}
+
+\subsection{Constructing the figure}
+What happens as the second measurement becomes less precise? The weight on its reading is $1/(1+v)$. As $v$ tends to infinity the posterior variance approaches one.
+
+\begin{lstlisting}
+fig,ax=plt.subplots(figsize=(8,4),layout="constrained")
+v=np.geomspace(.01,100,101)
+m,p=np.array([estimate(q) for q in v]).T
+ax.semilogx(v,m,label="Estimate")
+ax.semilogx(v,p,label="Variance")
+ax.set(xlabel="Second variance",ylabel="Value")
+ax.legend(fontsize=8)
+ax.grid(alpha=.2)
+plt.show()
+\end{lstlisting}
+
+\subsection{Checking the result}
+How does this change over time? The two-sensor example propagates a state estimate between observations. Compare errors over exactly the same simulated states.
+
+\begin{lstlisting}
+import runpy
+run=runpy.run_path("kalman filter with two sensors.py")["run_experiment"]
+for seed in [42,43,44]:
+    report,truth,raw,filtered=run(seed=seed)
+    print(seed, "fused and filtered RMSE",*[np.sqrt(np.mean((a-truth)**2)) for a in (raw,filtered)])
+\end{lstlisting}
+Recorded output
+\begin{lstlisting}
+42 fused and filtered RMSE 0.9314861017805066 0.22714289904978865
+43 fused and filtered RMSE 0.9602799629206793 0.24361484024810173
+44 fused and filtered RMSE 0.9537613787358565 0.2001952596752127
+\end{lstlisting}
+
+A shared bias would survive averaging. Add one to both readings and use the precision weights to show that the estimate also increases by one. The covariance calculation assumes independence.
+
+\clearpage
 \begin{thebibliography}{99}
 \bibitem{hyndman} R. J. Hyndman and G. Athanasopoulos. \emph{Forecasting: Principles and Practice}, third edition. OTexts. \url{https://otexts.com/fpp3/tscv.html}.
 \bibitem{sklearn} scikit-learn documentation. \emph{Common pitfalls and recommended practices}, including leakage and pipelines. \url{https://scikit-learn.org/stable/common_pitfalls.html}.
+\bibitem{gauthier} D. J. Gauthier, E. Bollt, A. Griffith and W. A. S. Barbosa (2021). Next generation reservoir computing. \emph{Nature Communications}, 12, 5564. \href{https://doi.org/10.1038/s41467-021-25801-2}{DOI: 10.1038/s41467-021-25801-2.}
+\bibitem{mackey} M. C. Mackey and L. Glass (1977). Oscillation and chaos in physiological control systems. \emph{Science}, 197, 287--289. \href{https://doi.org/10.1126/science.267326}{DOI: 10.1126/science.267326.}
+\bibitem{lorenz} E. N. Lorenz (1963). Deterministic nonperiodic flow. \emph{Journal of the Atmospheric Sciences}, 20, 130--141. \href{https://journals.ametsoc.org/view/journals/atsc/20/2/1520-0469_1963_020_0130_dnf_2_0_co_2.xml}{Original article.}
+\bibitem{scipy} SciPy documentation. \emph{solve\_ivp}: adaptive numerical initial-value solvers, including DOP853. \url{https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.solve_ivp.html}.
+\bibitem{kalman} R. E. Kalman (1960). A new approach to linear filtering and prediction problems. \emph{Journal of Basic Engineering}, 82, 35--45. \href{https://doi.org/10.1115/1.3662552}{DOI: 10.1115/1.3662552.}
+\bibitem{ss} S. S\"arkk\"a and L. Svensson (2023). \emph{Bayesian Filtering and Smoothing}, second edition. Cambridge University Press. \href{https://doi.org/10.1017/9781108917407}{DOI: 10.1017/9781108917407.}
 \end{thebibliography}
 \end{document}
