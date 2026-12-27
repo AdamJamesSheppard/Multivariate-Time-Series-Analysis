@@ -81,3 +81,5 @@ Regenerate with `python plot_baseline.py`. The figure uses a generated periodic 
 [Read the mathematical introduction (PDF)](docs/Textbook-Introduction.pdf) · [LaTeX source](docs/Textbook-Introduction.tex).
 
 The companion develops the mathematical foundations, worked examples, figures, implementation changes and limitations.
+
+[Open the worked Python tutorial](Tutorial.ipynb) in Jupyter from the repository root. Run the cells in order to reproduce the figure, investigate the assumptions and run the regression tests.
